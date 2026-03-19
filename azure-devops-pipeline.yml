@@ -1,0 +1,42 @@
+trigger:
+- main
+ 
+parameters:
+- name: vm_name
+  type: string
+- name: private_ip
+  type: string
+- name: admin_username
+  type: string
+- name: admin_password
+  type: string
+ 
+stages:
+- stage: Terraform
+  jobs:
+  - job: CodeScan
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - script: |
+        echo "Running Terraform code scan..."
+        sudo apt-get update && sudo apt-get install -y tflint
+        tflint --recursive azure/terraform
+      displayName: 'Terraform Lint'
+ 
+  - job: DeployVM
+    dependsOn: CodeScan
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: TerraformInstaller@1
+      inputs:
+        terraformVersion: '1.5.7'
+    - script: |
+        terraform -chdir=azure/terraform init
+        terraform -chdir=azure/terraform apply -auto-approve \
+          -var "vm_name=${{ parameters.vm_name }}" \
+          -var "private_ip=${{ parameters.private_ip }}" \
+          -var "admin_username=${{ parameters.admin_username }}" \
+          -var "admin_password=${{ parameters.admin_password }}"
+      displayName: 'Terraform Apply'
